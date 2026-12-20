@@ -5,7 +5,11 @@ import { useEffect, useState } from 'react';
 import ThemeToggle from './ThemeToggle';
 import BotonMusica from './BotonMusica';
 
-export default function BotonesFlotantes() {
+interface BotonesFlotantesProps {
+    ocultar?: boolean;
+}
+
+export default function BotonesFlotantes({ ocultar = false }: BotonesFlotantesProps) {
     const [montado, setMontado] = useState(false);
 
     useEffect(() => {
@@ -15,13 +19,12 @@ export default function BotonesFlotantes() {
     if (!montado) return null;
 
     return createPortal(
-        // inset-x-0 ocupa todo el ancho del viewport.
-        // justify-end alinea a la derecha con flex.
-        <div className="fixed bottom-28 inset-x-0 z-[99999] flex justify-end pr-4 pointer-events-none">
-            <div className="flex flex-col gap-3 pointer-events-auto">
-                <ThemeToggle />
-                <BotonMusica />
-            </div>
+        <div
+            className={`fixed bottom-24 right-4 md:bottom-8 md:right-6 z-30 flex flex-col gap-3 transition-all duration-200 ${ocultar ? 'opacity-0 pointer-events-none translate-y-2' : 'opacity-100 pointer-events-auto'
+                }`}
+        >
+            <ThemeToggle />
+            <BotonMusica />
         </div>,
         document.body
     );

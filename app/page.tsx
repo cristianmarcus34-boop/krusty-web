@@ -8,7 +8,6 @@ import { supabase } from '../lib/supabase';
 import Link from 'next/link';
 import { useAspectRatio } from './hooks/useAspectRatio';
 
-// ✅ Helper: normaliza categorías de la DB a los IDs de los filtros
 const normalizarCategoria = (cat: string | null | undefined): string => {
   const c = (cat || '').toLowerCase().trim();
   if (['burgers', 'burger', 'hamburguesas', 'hamburguesa'].includes(c)) return 'burgers';
@@ -170,7 +169,6 @@ export default function Home() {
     checkAdminSession();
   }, [fetchData, checkAdminSession]);
 
-  // Detectar scroll solo para sombra/estado header usando rAF sin re-renders innecesarios
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let rafId: number | null = null;
@@ -192,7 +190,6 @@ export default function Home() {
     };
   }, []);
 
-  // Observer estable para actualizar la categoría activa al bajar por el menú
   useEffect(() => {
     if (loading || gruposCategorias.length === 0 || typeof IntersectionObserver === 'undefined') {
       return;
@@ -220,7 +217,6 @@ export default function Home() {
           return;
         }
 
-        // Prioriza la primera categoría visible según el orden definido
         for (const grupo of gruposCategorias) {
           if (visibles.has(grupo.id)) {
             setCategoriaActiva((prev) => (prev === grupo.id ? prev : grupo.id));
@@ -293,24 +289,24 @@ export default function Home() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-[#D32F2F] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-[#F7F7F8] dark:bg-[#0F0F11] flex items-center justify-center">
+        <div className="w-11 h-11 border-4 border-[#DA291C] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
   if (errorCarga) {
     return (
-      <main className="min-h-screen bg-white flex flex-col items-center justify-center px-6 text-center">
+      <main className="min-h-screen bg-[#F7F7F8] dark:bg-[#0F0F11] flex flex-col items-center justify-center px-6 text-center">
         <span className="text-6xl mb-4" aria-hidden="true">🍔</span>
-        <h1 className="font-krusty text-3xl text-black mb-2">No pudimos cargar el menú</h1>
-        <p className="text-sm font-bold text-stone-500 mb-6">
+        <h1 className="text-2xl font-black text-zinc-900 dark:text-white mb-2">No pudimos cargar el menú</h1>
+        <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400 mb-6">
           Revisá tu conexión e intentá nuevamente.
         </p>
         <button
           type="button"
           onClick={fetchData}
-          className="bg-[#FFCA28] border-2 border-black px-6 py-3 rounded-xl font-black uppercase text-sm shadow-[4px_4px_0px_0px_black] active:translate-y-0.5 active:shadow-none"
+          className="bg-[#FFBC0D] text-zinc-950 px-6 py-3 rounded-xl font-extrabold text-sm shadow-sm hover:bg-[#e5a800] active:scale-95 cursor-pointer"
         >
           Reintentar
         </button>
@@ -321,7 +317,7 @@ export default function Home() {
   let globalIndex = 0;
 
   return (
-    <main className="min-h-screen pb-28 bg-white selection:bg-[#FFCA28]/30 text-[#292929]">
+    <main className="min-h-screen pb-28 bg-[#F7F7F8] dark:bg-[#0F0F11] selection:bg-[#FFBC0D]/30 text-zinc-900 dark:text-zinc-100">
 
       <audio ref={referenciaEfectoDuff} src="/audio/hombre-duff.mp3" preload="auto" />
 
@@ -331,41 +327,56 @@ export default function Home() {
       />
 
       {isAdmin && (
-        <Link href="/admin" className="fixed bottom-28 left-4 z-[110] active:scale-90 transition-transform">
-          <div className="bg-black text-[#FFCA28] p-4 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] border-2 border-[#FFCA28]">
-            <span className="text-xl">⚙️</span>
+        <Link href="/admin" className="fixed bottom-28 left-4 z-[110] active:scale-95 transition-transform">
+          <div className="bg-zinc-900 text-[#FFBC0D] px-3.5 py-2.5 rounded-2xl shadow-lg border border-zinc-700 flex items-center gap-2 text-xs font-extrabold">
+            <span>⚙️</span>
+            <span>Admin</span>
           </div>
         </Link>
       )}
 
-      <header
-        className={`relative z-30 overflow-hidden bg-white border-b-4 border-black w-full ${screen.paddingTop} ${screen.paddingBottom} px-4 sm:px-6`}
-      >
-        <div className={`w-full px-4 sm:px-6 lg:px-8 mx-auto relative z-10 flex flex-col items-center text-center
-          ${screen.isSquare ? 'max-w-full' : 'max-w-7xl'}`}
-        >
-          <div className={`inline-block bg-[#D32F2F] text-white font-black ${screen.badgeSize} rounded-full ${screen.spacing} uppercase tracking-tighter border-2 border-black shadow-[3px_3px_0px_0px_black]`}>
-            Directo de Springfield
+      {/* HERO MODERNO Y COMPACTO */}
+      <header className="relative bg-white dark:bg-[#16161A] border-b border-zinc-200/70 dark:border-zinc-800/80 w-full">
+        <div className={`w-full px-4 sm:px-6 lg:px-8 py-7 sm:py-11 mx-auto flex flex-col md:flex-row items-center justify-between gap-6 md:gap-10 ${screen.isSquare ? 'max-w-full' : 'max-w-7xl'}`}>
+          <div className="flex-1 text-center md:text-left space-y-3">
+            <div className="inline-flex items-center gap-2 bg-[#DA291C]/10 text-[#DA291C] dark:text-red-400 text-xs font-bold px-3 py-1 rounded-full">
+              <span className="w-2 h-2 rounded-full bg-[#DA291C] animate-pulse" />
+              <span>Villa La Florida, Quilmes</span>
+            </div>
+
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-zinc-900 dark:text-white leading-[1.05]">
+              El sabor que te <span className="text-[#DA291C]">hace reír</span>
+            </h1>
+
+            <p className="text-sm sm:text-base font-medium text-zinc-500 dark:text-zinc-400 max-w-xl mx-auto md:mx-0">
+              Ingredientes de primera calidad, recién hechos en Quilmes. Sumá puntos y pedí en segundos.
+            </p>
+
+            <div className="pt-1 flex flex-wrap items-center justify-center md:justify-start gap-3">
+              <button
+                type="button"
+                onClick={() => manejarSeleccionCategoria('burgers')}
+                className="bg-[#FFBC0D] hover:bg-[#e5a800] text-zinc-950 font-extrabold text-sm px-6 py-3 rounded-xl shadow-sm active:scale-95 cursor-pointer"
+              >
+                Pedir ahora
+              </button>
+
+              <button
+                type="button"
+                onClick={handleIrAppFooter}
+                aria-label="Ir a la descarga de la app en Google Play"
+                className="inline-flex items-center gap-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs sm:text-sm font-bold px-4 py-3 rounded-xl active:scale-95 cursor-pointer"
+              >
+                <span>📱</span>
+                <span>App en Google Play</span>
+                <span>↓</span>
+              </button>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleIrAppFooter}
-            aria-label="Ir a la descarga de la app en Google Play"
-            className="mb-3 inline-flex items-center gap-1.5 bg-stone-100 hover:bg-[#FFCA28] text-black text-[10px] sm:text-xs font-black uppercase tracking-wider px-3.5 py-1 rounded-full border-2 border-black shadow-[2px_2px_0px_0px_black] active:translate-y-0.5 cursor-pointer"
-          >
-            <span>📱</span>
-            <span>App en Google Play</span>
-            <span>↓</span>
-          </button>
-
-          <div className={`relative flex justify-center items-center w-full ${screen.spacing}`}>
-            <div className={`relative ${screen.isSquare ? 'w-48 h-48 md:w-56 md:h-56' : screen.logoSize} animate-float`}>
-              <div
-                className="absolute inset-0 bg-[#FFCA28]/40 blur-2x1 rounded-full pointer-events-none"
-                aria-hidden="true"
-              />
-              <svg viewBox="0 0 100 100" className="relative w-full h-full drop-shadow-[0_20px_20px_rgba(0,0,0,0.2)]">
+          <div className="shrink-0 relative">
+            <div className={`relative ${screen.isSquare ? 'w-44 h-44 md:w-52 md:h-52' : 'w-36 h-36 sm:w-48 sm:h-48'} rounded-full bg-gradient-to-tr from-[#FFBC0D]/25 via-red-500/10 to-transparent p-2.5 shadow-[0_14px_35px_rgba(0,0,0,0.1)] animate-float`}>
+              <svg viewBox="0 0 100 100" className="relative w-full h-full">
                 <defs>
                   <clipPath id="heroLogoClip">
                     <circle cx="50" cy="50" r="50" />
@@ -383,91 +394,62 @@ export default function Home() {
               </svg>
             </div>
           </div>
-
-          <h1 className={`font-krusty font-krusty-bold ${screen.titleSize} text-black mb-2 sm:mb-3 leading-none uppercase px-2 text-center w-full`}>
-            El sabor que te <span className="text-[#D32F2F]">hace reír</span>
-          </h1>
-
-          <p className={`text-xs sm:text-sm md:text-base font-bold text-[#52525b] w-full max-w-2xl mx-auto leading-relaxed italic px-2 text-center`}>
-            <span className="block">Ingredientes de primera calidad,</span>
-            <span className="block">procesados por el mismísimo Krusty en Quilmes.</span>
-          </p>
         </div>
       </header>
 
-      <section className="relative z-20 overflow-hidden bg-white border-y-4 border-black py-12 md:py-16 px-4 sm:px-6">
-        <div className="absolute inset-0 opacity-5">
-          <div className="absolute top-0 left-0 w-full h-1/2 bg-linear-to-b from-[#FF6B00]/20 to-transparent" />
-          <div className="absolute bottom-0 left-0 w-full h-1/2 bg-linear-to-t from-[#FF6B00]/10 to-transparent" />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3/4 h-1/2 border-2 border-[#FF6B00]/10 rounded-full" />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1/2 h-1/3 border-2 border-[#FF6B00]/10 rounded-full" />
-        </div>
+      {/* BLOQUE DE MARCA LIMPIO */}
+      <section className="relative bg-white/70 dark:bg-[#16161A]/70 border-b border-zinc-200/60 dark:border-zinc-800/70 py-8 md:py-10 px-4 sm:px-6">
+        <div className="max-w-3xl mx-auto flex flex-col items-center text-center">
+          <span className="inline-flex items-center gap-2 bg-zinc-900 dark:bg-zinc-800 text-[#FFBC0D] text-[11px] font-bold px-3.5 py-1 rounded-full tracking-wide mb-3">
+            <span className="w-1.5 h-1.5 bg-[#FFBC0D] rounded-full animate-pulse" />
+            LA FÁBRICA DE LA RISA
+          </span>
 
-        <div className="max-w-3xl mx-auto relative z-10 flex flex-col items-center text-center">
-          <div className="text-center mb-5">
-            <div className="inline-flex items-center gap-2 bg-[#FF6B00] text-white text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_black]">
-              <span className="w-2 h-2 bg-[#FFCA28] rounded-full animate-pulse" />
-              ¡LA FÁBRICA DE LA RISA!
-              <span className="w-2 h-2 bg-[#FFCA28] rounded-full animate-pulse delay-150" />
-            </div>
-          </div>
+          <h2 className="text-2xl sm:text-4xl font-black text-zinc-900 dark:text-white tracking-tight mb-2">
+            Hechas con <span className="text-[#DA291C]">amor</span> y <span className="text-[#FFBC0D]">explosivos</span>
+          </h2>
 
-          <div className="flex flex-col items-center text-center">
-            <h2 className="font-krusty font-krusty-bold text-4xl md:text-5xl lg:text-6xl text-black uppercase drop-shadow-[2px_2px_0px_#FF6B00] leading-none mb-4">
-              Hechas con <span className="text-[#FF6B00]">amor</span>
-              <br />
-              y <span className="text-[#FF6B00]">explosivos</span>
-            </h2>
+          <p className="text-zinc-600 dark:text-zinc-400 text-sm md:text-base font-medium leading-relaxed max-w-lg">
+            Carne 100% premium, queso fundido y el toque secreto del payaso.
+            <span className="block mt-1 text-[#DA291C] font-semibold">
+              ¡Si no te atraganta, no es una Krusty!
+            </span>
+          </p>
 
-            <p className="text-stone-700 text-sm md:text-base font-bold leading-relaxed max-w-lg mx-auto">
-              Carne 100% premium, queso que se estira hasta Springfield y
-              el toque secreto del payaso más famoso del mundo.
-              <span className="block mt-2 text-[#FF6B00]">
-                ¡Si no te atraganta, no es una Krusty!
-              </span>
+          <div className="bg-[#FFBC0D]/10 dark:bg-[#FFBC0D]/5 px-5 py-4 rounded-2xl border border-[#FFBC0D]/30 mt-4 max-w-lg w-full">
+            <p className="text-[#DA291C] dark:text-red-400 text-[11px] font-extrabold uppercase tracking-wider mb-1">
+              Ingrediente secreto
             </p>
-
-            <div className="bg-[#FFF3E6] p-5 rounded-2xl border-2 border-[#FF6B00]/40 text-center mt-5 max-w-lg w-full">
-              <div className="flex items-center justify-center gap-2 mb-1.5">
-                <span className="text-[#FF6B00] text-xs font-black uppercase tracking-wider">
-                  ¡Ingrediente Secreto Revelado!
-                </span>
-              </div>
-              <h3 className="text-black text-2xl font-krusty">
-                ¿El secreto? <span className="text-[#FF6B00]">¡Risa!</span>
-              </h3>
-              <p className="text-stone-700 text-sm mt-1.5">
-                Y un toque de <span className="text-[#FF6B00] font-bold">explosivos</span>
-                {" "}que hacen cada bocado una <span className="text-[#FF6B00] font-bold">fiesta</span>.
-                <br />
-                <span className="text-xs opacity-60">(No te preocupes, son seguros. Casi siempre.)</span>
-              </p>
-            </div>
+            <h3 className="text-zinc-900 dark:text-white text-lg font-extrabold">
+              ¿El secreto? <span className="text-[#DA291C]">¡Risa!</span>
+            </h3>
+            <p className="text-zinc-600 dark:text-zinc-400 text-xs sm:text-sm mt-1">
+              Y un toque de <span className="text-[#DA291C] font-semibold">explosivos</span> que hacen cada bocado una fiesta.{' '}
+              <span className="text-xs opacity-70">(Casi siempre seguros.)</span>
+            </p>
           </div>
         </div>
       </section>
 
+      {/* NAVEGACIÓN STICKY DE CATEGORÍAS */}
       <nav
         aria-label="Categorías del menú"
-        className={`sticky top-14 md:top-16 z-40 bg-white/95 backdrop-blur-md border-b-2 border-stone-200 ${isScrolled ? 'shadow-md' : ''
+        className={`sticky top-12 md:top-12 z-40 bg-white/95 dark:bg-[#16161A]/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800 ${isScrolled ? 'shadow-sm' : ''
           }`}
       >
         <div className="max-w-7xl mx-auto">
-          <div className="flex flex-nowrap lg:flex-wrap gap-1.5 sm:gap-2 md:gap-3 px-3 sm:px-6 py-2 md:py-3 overflow-x-auto lg:overflow-visible no-scrollbar justify-start lg:justify-center">
+          <div className="flex flex-nowrap lg:flex-wrap gap-2 px-3 sm:px-6 py-2.5 overflow-x-auto lg:overflow-visible no-scrollbar justify-start lg:justify-center">
             {categoriasFiltro.map((cat) => (
               <button
                 type="button"
                 key={cat.id}
                 onClick={() => manejarSeleccionCategoria(cat.id)}
-                className={`
-                  shrink-0 flex items-center gap-1 px-3 py-1.5 md:px-4 md:py-2 rounded-full font-black uppercase text-[10px] md:text-[11px] border-2 whitespace-nowrap cursor-pointer
-                  ${categoriaActiva === cat.id
-                    ? 'bg-[#FFCA28] text-black border-black shadow-[2px_2px_0px_0px_black]'
-                    : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'
-                  }
-                `}
+                className={`shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-full font-bold text-xs whitespace-nowrap cursor-pointer ${categoriaActiva === cat.id
+                    ? 'bg-[#FFBC0D] text-zinc-950 shadow-sm'
+                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
+                  }`}
               >
-                <span className="text-xs sm:text-sm">{cat.icon}</span>
+                <span className="text-sm">{cat.icon}</span>
                 {cat.label}
               </button>
             ))}
@@ -475,24 +457,25 @@ export default function Home() {
         </div>
       </nav>
 
+      {/* MENÚ */}
       <section
         id="menu-section"
-        className={`${screen.isSquare ? 'w-full max-w-full' : 'max-w-7xl'} mx-auto px-3 sm:px-6 lg:px-8 mt-6 sm:mt-10 md:mt-16`}
+        className={`${screen.isSquare ? 'w-full max-w-full' : 'max-w-7xl'} mx-auto px-3 sm:px-6 lg:px-8 mt-8 sm:mt-12`}
       >
-        <div className="flex items-center justify-between mb-5 sm:mb-8">
-          <div className="flex items-center gap-2.5">
-            <h2 className="font-krusty font-krusty-bold text-2xl sm:text-4xl md:text-5xl text-black tracking-normal uppercase leading-none">
-              <span className="text-[#D32F2F]">El</span> Menú
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3">
+            <h2 className="text-2xl sm:text-4xl font-black text-zinc-900 dark:text-white tracking-tight">
+              <span className="text-[#DA291C]">El</span> Menú
             </h2>
-            <div className="hidden sm:block w-14 h-1.5 bg-[#FFCA28] border border-black" />
+            <div className="hidden sm:block w-12 h-1 rounded-full bg-[#FFBC0D]" />
           </div>
-          <span className="text-[9px] sm:text-[10px] font-black text-[#52525b] uppercase tracking-wider bg-stone-100 px-2.5 py-1 rounded-full border border-stone-200">
+          <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 bg-white dark:bg-[#1C1C21] px-3 py-1 rounded-full border border-zinc-200 dark:border-zinc-800">
             {items.length} opciones
           </span>
         </div>
 
         {gruposCategorias.length > 0 ? (
-          <div className="space-y-8 sm:space-y-12">
+          <div className="space-y-10 sm:space-y-12">
             {gruposCategorias.map((grupo) => (
               <div
                 key={grupo.id}
@@ -501,19 +484,19 @@ export default function Home() {
                 ref={setSeccionRef(grupo.id)}
                 className="scroll-mt-32"
               >
-                <div className="flex items-center justify-between gap-2 pb-2 mb-3 sm:mb-4 border-b-2 border-black">
+                <div className="flex items-center justify-between gap-2 pb-2.5 mb-4 border-b border-zinc-200 dark:border-zinc-800">
                   <div className="flex items-center gap-2">
-                    <span className="text-lg sm:text-2xl" aria-hidden="true">{grupo.icon}</span>
-                    <h3 className="font-krusty font-krusty-bold text-xl sm:text-2xl md:text-3xl text-black uppercase leading-none">
+                    <span className="text-xl sm:text-2xl" aria-hidden="true">{grupo.icon}</span>
+                    <h3 className="text-lg sm:text-2xl font-extrabold text-zinc-900 dark:text-white tracking-tight">
                       {grupo.label}
                     </h3>
                   </div>
-                  <span className="text-[9px] sm:text-[10px] font-black uppercase text-stone-500 bg-[#FFCA28]/30 border border-black px-2 py-0.5 rounded-full">
+                  <span className="text-xs font-bold text-zinc-700 dark:text-zinc-200 bg-[#FFBC0D]/20 px-2.5 py-0.5 rounded-full">
                     {grupo.productos.length}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 lg:gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5 lg:gap-6">
                   {grupo.productos.map((item) => {
                     const isFirst = globalIndex === 0;
                     globalIndex += 1;
@@ -531,9 +514,9 @@ export default function Home() {
             ))}
           </div>
         ) : (
-          <div className="py-12 sm:py-20 text-center bg-white rounded-3xl border-4 border-black shadow-[6px_6px_0px_0px_black]">
-            <span className="text-5xl sm:text-7xl block mb-3">🤡</span>
-            <p className="font-krusty text-xl sm:text-3xl text-black px-4 uppercase">
+          <div className="py-16 text-center bg-white dark:bg-[#1C1C21] rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
+            <span className="text-6xl block mb-3">🤡</span>
+            <p className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white px-4">
               ¡Ay caramba! No hay nada disponible.
             </p>
           </div>

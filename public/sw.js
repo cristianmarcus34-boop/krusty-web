@@ -1,168 +1,148 @@
 // ============================================================
 // 📦 SERVICE WORKER - KRUSTY BURGER
-// VERSIÓN ROBUSTA - Maneja todos los casos de error
 // ============================================================
 
-// ============================================================
-// 📌 INSTALACIÓN Y ACTIVACIÓN
-// ============================================================
+const CACHE_NAME = 'krusty-cache-v3';
 
-self.addEventListener('install', (event) => {
-    console.log('[SW] Instalando...');
-    event.waitUntil(self.skipWaiting());
-});
-
-self.addEventListener('activate', (event) => {
-    console.log('[SW] Activando...');
-    event.waitUntil(self.clients.claim());
-
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-        .then(clients => {
-            clients.forEach(client => {
-                client.postMessage({
-                    type: 'NEW_VERSION_AVAILABLE',
-                    message: '¡Nueva versión disponible! Recargando...'
-                });
-            });
-        });
-});
-
-// ============================================================
-// 📌 VARIABLES Y CONSTANTES
-// ============================================================
-
-const CACHE_NAME = 'krusty-cache-v2';
-
-// ✅ RUTAS CORREGIDAS - Los iconos están en la raíz de public/
 const STATIC_ASSETS = [
-    '/android-icon-192x192.png',   // ✅ public/krusty-icon-192x192.png
-    '/android-icon-72x72.png',     // ✅ public/krusty-icon-72x72.png
-    '/sounds/woo-hoo.mp3'         // ✅ public/sounds/woo-hoo.mp3
+    '/android-icon-192x192.png',
+    '/android-icon-72x72.png',
+    '/sounds/woo-hoo.mp3',
 ];
 
+const msg = (err) => (err instanceof Error ? err.message : String(err ?? 'Error desconocido'));
+
 // ============================================================
-// 📌 CACHÉ DE RECURSOS ESTÁTICOS (ROBUSTO)
+// 📌 INSTALACIÓN (CACHÉ ROBUSTO + SKIP WAITING)
 // ============================================================
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then((cache) => {
-                // ✅ Intentar cachear cada recurso individualmente
-                const promises = STATIC_ASSETS.map(async (url) => {
-                    try {
-                        const response = await fetch(url);
-                        if (response.ok) {
-                            await cache.put(url, response);
-                            console.log(`[SW] ✅ Cacheado: ${url}`);
-                        } else {
-                            console.warn(`[SW] ⚠️ No se pudo cachear: ${url} (${response.status})`);
+        (async () => {
+            try {
+                const cache = await caches.open(CACHE_NAME);
+                await Promise.allSettled(
+                    STATIC_ASSETS.map(async (url) => {
+                        try {
+                            const response = await fetch(url, { cache: 'no-store' });
+                            if (response.ok) {
+                                await cache.put(url, response);
+                            }
+                        } catch (error) {
+                            console.warn(`[SW] No se pudo cachear ${url}:`, msg(error));
                         }
-                    } catch (error) {
-                        console.warn(`[SW] ⚠️ Error cacheando: ${url}`, error.message);
-                    }
-                });
-
-                return Promise.allSettled(promises);
-            })
-            .then((results) => {
-                const fallidos = results.filter(r => r.status === 'rejected').length;
-                if (fallidos > 0) {
-                    console.warn(`[SW] ⚠️ ${fallidos} recursos no se cachearon correctamente`);
-                } else {
-                    console.log('[SW] ✅ Todos los recursos cacheados correctamente');
-                }
-            })
-            .catch((error) => console.error('[SW] Error cacheando recursos:', error))
+                    })
+                );
+            } finally {
+                await self.skipWaiting();
+            }
+        })()
     );
 });
 
 // ============================================================
-// 📌 ENVIAR MENSAJE A TODOS LOS CLIENTES (ROBUSTO)
+// 📌 ACTIVACIÓN (LIMPIEZA DE CACHÉ + CLAIM + AVISO)
+// ============================================================
+
+self.addEventListener('activate', (event) => {
+    event.waitUntil(
+        (async () => {
+            try {
+                const cacheNames = await caches.keys();
+                await Promise.all(
+                    cacheNames
+                        .filter((name) => name !== CACHE_NAME)
+                        .map((name) => caches.delete(name))
+                );
+            } catch (error) {
+                console.warn('[SW] Error limpiando cachés:', msg(error));
+            }
+
+            await self.clients.claim();
+
+            const clients = await self.clients.matchAll({
+                type: 'window',
+                includeUncontrolled: true,
+            });
+
+            for (const client of clients) {
+                try {
+                    if (client && !client.closed) {
+                        client.postMessage({
+                            type: 'NEW_VERSION_AVAILABLE',
+                            message: '¡Nueva versión disponible! Recargando...',
+                        });
+                    }
+                } catch {
+                    // Silencioso
+                }
+            }
+        })()
+    );
+});
+
+// ============================================================
+// 📌 MENSAJES A CLIENTES
 // ============================================================
 
 const sendMessageToAllClients = async (title, body, url) => {
     try {
         const clients = await self.clients.matchAll({
             type: 'window',
-            includeUncontrolled: true
+            includeUncontrolled: true,
         });
 
-        if (!clients || clients.length === 0) {
-            return;
-        }
-
         await Promise.allSettled(
-            clients.map(async (client) => {
-                try {
-                    if (!client || client.closed) {
-                        return;
-                    }
-
-                    client.postMessage({
-                        type: 'PUSH_NOTIFICATION',
-                        payload: {
-                            title: title || '📢 Krusty Burger',
-                            body: body || 'Actualización de tu pedido',
-                            url: url || '/'
-                        }
-                    });
-                } catch (error) {
-                    // Cliente cerrado, ignorar silenciosamente
-                }
+            (clients || []).map(async (client) => {
+                if (!client || client.closed) return;
+                client.postMessage({
+                    type: 'PUSH_NOTIFICATION',
+                    payload: {
+                        title: title || '📢 Krusty Burger',
+                        body: body || 'Actualización de tu pedido',
+                        url: url || '/',
+                    },
+                });
             })
         );
-
     } catch (error) {
-        console.warn('[SW] Error enviando mensajes:', error.message);
+        console.warn('[SW] Error enviando mensajes:', msg(error));
     }
 };
-
-// ============================================================
-// 📌 REPRODUCIR WOO-HOO (ROBUSTO)
-// ============================================================
 
 const playWooHoo = async () => {
     try {
         const clients = await self.clients.matchAll({
             type: 'window',
-            includeUncontrolled: true
+            includeUncontrolled: true,
         });
 
-        if (!clients || clients.length === 0) {
-            return;
-        }
-
-        clients.forEach((client) => {
+        for (const client of clients || []) {
             try {
-                if (!client || client.closed) {
-                    return;
+                if (client && !client.closed) {
+                    client.postMessage({ type: 'PLAY_WOO_HOO' });
                 }
-                client.postMessage({ type: 'PLAY_WOO_HOO' });
-            } catch (error) {
-                // Silenciosamente ignorar clientes que no responden
+            } catch {
+                // Silencioso
             }
-        });
-
+        }
     } catch (error) {
-        console.warn('[SW] Error reproduciendo woo-hoo:', error.message);
+        console.warn('[SW] Error reproduciendo woo-hoo:', msg(error));
     }
 };
 
 // ============================================================
-// 📌 RECIBIR NOTIFICACIONES PUSH (PRINCIPAL)
+// 📌 PUSH
 // ============================================================
 
 self.addEventListener('push', (event) => {
     if (!event) return;
 
-    console.log('[SW] 📨 Push recibido');
-
     let data = {};
     try {
         data = event.data ? event.data.json() : {};
     } catch (error) {
-        console.warn('[SW] Error parseando datos:', error.message);
+        console.warn('[SW] Error parseando datos push:', msg(error));
         data = {};
     }
 
@@ -171,56 +151,37 @@ self.addEventListener('push', (event) => {
     const url = data.url || '/';
 
     const options = {
-        body: body,
-        icon: '/android-icon-192x192.png',  // ✅ Ruta corregida
-        badge: '/android-icon-36x36.png',    // ✅ Ruta corregida
+        body,
+        icon: '/android-icon-192x192.png',
+        badge: '/android-icon-72x72.png',
         vibrate: [200, 100, 200],
-        data: {
-            url: url,
-            timestamp: Date.now()
-        },
-        actions: [
-            { action: 'ver', title: '👀 Ver pedido' }
-        ],
+        data: { url, timestamp: Date.now() },
+        actions: [{ action: 'ver', title: '👀 Ver pedido' }],
         requireInteraction: true,
         tag: 'pedido-update',
         renotify: true,
-        silent: false
+        silent: false,
     };
 
     event.waitUntil(
         (async () => {
             try {
                 await playWooHoo();
-
-                const clients = await self.clients.matchAll({
-                    type: 'window',
-                    includeUncontrolled: true
-                });
-
-                if (clients && clients.length > 0) {
-                    await sendMessageToAllClients(title, body, url);
-                }
-
-                return self.registration.showNotification(title, options);
-
+                await sendMessageToAllClients(title, body, url);
             } catch (error) {
-                console.error('[SW] Error en push:', error.message);
-                return self.registration.showNotification(title, options);
+                console.warn('[SW] Error notificando clientes:', msg(error));
             }
+            return self.registration.showNotification(title, options);
         })()
     );
 });
 
 // ============================================================
-// 📌 CLICK EN NOTIFICACIÓN NATIVA
+// 📌 CLICK EN NOTIFICACIÓN
 // ============================================================
 
 self.addEventListener('notificationclick', (event) => {
     if (!event) return;
-
-    console.log('[SW] 👆 Click en notificación');
-
     event.notification.close();
 
     const urlToOpen = event.notification?.data?.url || '/';
@@ -230,7 +191,7 @@ self.addEventListener('notificationclick', (event) => {
             try {
                 const clientList = await self.clients.matchAll({
                     type: 'window',
-                    includeUncontrolled: true
+                    includeUncontrolled: true,
                 });
 
                 for (const client of clientList) {
@@ -239,23 +200,22 @@ self.addEventListener('notificationclick', (event) => {
                             await client.focus();
                             return;
                         }
-                    } catch (error) {
-                        // Ignorar error y continuar
+                    } catch {
+                        // Continuar
                     }
                 }
 
                 if (self.clients.openWindow) {
                     await self.clients.openWindow(urlToOpen);
                 }
-
             } catch (error) {
-                console.error('[SW] Error abriendo ventana:', error.message);
+                console.warn('[SW] Error abriendo ventana:', msg(error));
                 try {
                     if (self.clients.openWindow) {
                         await self.clients.openWindow('/');
                     }
-                } catch (fallbackError) {
-                    console.error('[SW] Error en fallback:', fallbackError.message);
+                } catch {
+                    // Silencioso
                 }
             }
         })()
@@ -269,59 +229,7 @@ self.addEventListener('notificationclick', (event) => {
 self.addEventListener('message', (event) => {
     if (!event || !event.data) return;
 
-    if (event.data?.type === 'SKIP_WAITING') {
-        console.log('[SW] ⏭️ Saltando waiting para actualizar...');
+    if (event.data.type === 'SKIP_WAITING') {
         self.skipWaiting();
-
-        self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-            .then(clients => {
-                clients.forEach(client => {
-                    client.postMessage({
-                        type: 'NEW_VERSION_AVAILABLE',
-                        message: '¡Nueva versión disponible! Recargando...'
-                    });
-                });
-            });
-        return;
-    }
-
-    try {
-        console.log('[SW] Mensaje del cliente:', event.data.type || 'desconocido');
-    } catch (error) {
-        // Ignorar errores en logs
     }
 });
-
-// ============================================================
-// 📌 MANEJO DE ERRORES GLOBALES
-// ============================================================
-
-self.addEventListener('error', (event) => {
-    // Solo loguear, no romper
-});
-
-self.addEventListener('unhandledrejection', (event) => {
-    // Solo loguear, no romper
-});
-
-// ============================================================
-// 📌 LIMPIEZA DE CACHÉ (OPCIONAL)
-// ============================================================
-
-self.addEventListener('activate', (event) => {
-    event.waitUntil(
-        caches.keys().then((cacheNames) => {
-            return Promise.all(
-                cacheNames
-                    .filter((name) => name !== CACHE_NAME)
-                    .map((name) => caches.delete(name))
-            );
-        })
-    );
-});
-
-// ============================================================
-// 📌 FIN DEL SERVICE WORKER
-// ============================================================
-
-console.log('[SW] ✅ Service Worker Krusty Burger cargado correctamente');

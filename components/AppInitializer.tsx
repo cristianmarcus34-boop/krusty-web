@@ -1,7 +1,7 @@
 // components/AppInitializer.tsx
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/store/authStore';
 import { useCartStore } from '@/store/cartStore';
@@ -16,10 +16,10 @@ export default function AppInitializer() {
     const { forzarActualizacion, user, isAuthenticated } = useAuthStore();
     const { setItems } = useCartStore();
 
-    // ============================================================
-    // 📦 CARGAR CARRITO DESDE DB
-    // ============================================================
-    const cargarCarritoDesdeDB = async (userId: string) => {
+    const suscribiendoUserRef = useRef<string | null>(null);
+    const limpiandoRef = useRef(false);
+
+    const cargarCarritoDesdeDB = useCallback(async (userId: string) => {
         try {
             const { data, error } = await supabase
                 .from('carritos')
@@ -33,11 +33,22 @@ export default function AppInitializer() {
         } catch {
             // Silencioso
         }
-    };
+    }, [setItems]);
 
-    // ============================================================
-    // 🔄 INICIALIZAR SESIÓN
-    // ============================================================
+    const suscribirSeguro = useCallback(async (userId: string) => {
+        if (!userId || suscribiendoUserRef.current === userId) return;
+        suscribiendoUserRef.current = userId;
+        try {
+            await suscribirNotificaciones(userId);
+        } catch {
+            // Silencioso; el detalle debe loguearse en @/lib/notificaciones
+        } finally {
+            if (suscribiendoUserRef.current === userId) {
+                suscribiendoUserRef.current = null;
+            }
+        }
+    }, []);
+
     useEffect(() => {
         setMounted(true);
 
@@ -56,7 +67,7 @@ export default function AppInitializer() {
                         forzarActualizacion({
                             user: session.user,
                             perfil: perfilData || undefined,
-                            session: session,
+                            session,
                         });
                         await cargarCarritoDesdeDB(session.user.id);
                     }
@@ -69,35 +80,33 @@ export default function AppInitializer() {
         };
 
         iniciarSesion();
-    }, []);
+    }, [cargarCarritoDesdeDB, forzarActualizacion]);
 
-    // ============================================================
-    // 🔔 NOTIFICACIONES AL INICIAR
-    // ============================================================
     useEffect(() => {
+        if (!mounted || !user?.id) return;
+
+        let cancelado = false;
+
         const initNotifications = async () => {
             try {
                 const swRegistered = await registrarServiceWorker();
-                if (!swRegistered) return;
+                if (!swRegistered || cancelado) return;
 
-                if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-                    await Notification.requestPermission();
-                }
-
-                if (user?.id) {
-                    await suscribirNotificaciones(user.id);
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                    await suscribirSeguro(user.id);
                 }
             } catch {
                 // Silencioso
             }
         };
 
-        if (mounted) initNotifications();
-    }, [mounted, user?.id]);
+        initNotifications();
 
-    // ============================================================
-    // 🔄 ESCUCHAR CAMBIOS DE AUTENTICACIÓN
-    // ============================================================
+        return () => {
+            cancelado = true;
+        };
+    }, [mounted, user?.id, suscribirSeguro]);
+
     useEffect(() => {
         if (!mounted) return;
 
@@ -116,17 +125,16 @@ export default function AppInitializer() {
                         forzarActualizacion({
                             user: session.user,
                             perfil: perfilData || undefined,
-                            session: session,
+                            session,
                         });
                         await cargarCarritoDesdeDB(session.user.id);
 
-                        try {
-                            await suscribirNotificaciones(session.user.id);
-                        } catch {
-                            // Silencioso
+                        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                            await suscribirSeguro(session.user.id);
                         }
                     }
                 } else if (event === 'SIGNED_OUT') {
+                    suscribiendoUserRef.current = null;
                     forzarActualizacion({ user: null, perfil: undefined, session: null });
 
                     const { clearCart } = useCartStore.getState();
@@ -154,11 +162,8 @@ export default function AppInitializer() {
         );
 
         return () => subscription.unsubscribe();
-    }, [mounted]);
+    }, [mounted, cargarCarritoDesdeDB, forzarActualizacion, suscribirSeguro]);
 
-    // ============================================================
-    // 🔄 MANEJAR ERRORES DE AUTENTICACIÓN
-    // ============================================================
     useEffect(() => {
         const limpiarSesionCorrupta = async () => {
             try {
@@ -203,7 +208,7 @@ export default function AppInitializer() {
         limpiarSesionCorrupta();
 
         const handleAuthError = (event: any) => {
-            const errorMessage = event?.reason?.message || event?.message || '';
+            const errorMessage = event?.reason?.message || event?.error?.message || event?.message || '';
             if (
                 errorMessage.includes('Invalid Refresh Token') ||
                 errorMessage.includes('Refresh Token Not Found') ||
@@ -223,9 +228,6 @@ export default function AppInitializer() {
         };
     }, []);
 
-    // ============================================================
-    // 🔄 DETECTAR RETORNO DE MERCADO PAGO
-    // ============================================================
     useEffect(() => {
         if (!mounted) return;
 
@@ -233,7 +235,7 @@ export default function AppInitializer() {
         const mpTimestamp = localStorage.getItem('krusty_mp_timestamp');
 
         if (mpRedirect === 'true' && mpTimestamp) {
-            const timeElapsed = Date.now() - parseInt(mpTimestamp);
+            const timeElapsed = Date.now() - parseInt(mpTimestamp, 10);
 
             if (timeElapsed > 3000) {
                 console.log('🔙 [APP] Detectado retorno de Mercado Pago');
@@ -264,42 +266,33 @@ export default function AppInitializer() {
         return () => window.removeEventListener('popstate', handlePopState);
     }, [mounted, isAuthenticated, user]);
 
-    // ============================================================
-    // 🔄 LIMPIAR SUSCRIPCIONES VIEJAS
-    // ============================================================
     useEffect(() => {
         if (!mounted) return;
 
-        let ejecutado = false;
-        let timeoutId: NodeJS.Timeout;
-
-        const limpiar = async () => {
-            if (ejecutado) return;
-            ejecutado = true;
-
-            timeoutId = setTimeout(async () => {
-                try {
-                    await limpiarSuscripcionesViejas();
-                } catch {
-                    // Silencioso
-                }
-            }, 5000);
+        const ejecutarLimpieza = async () => {
+            if (limpiandoRef.current) return;
+            limpiandoRef.current = true;
+            try {
+                await limpiarSuscripcionesViejas();
+            } catch {
+                // Silencioso
+            } finally {
+                limpiandoRef.current = false;
+            }
         };
 
-        limpiar();
-
+        const timeoutId = setTimeout(ejecutarLimpieza, 5000);
         const intervalo = setInterval(() => {
             if (document.visibilityState === 'visible') {
-                limpiarSuscripcionesViejas();
+                ejecutarLimpieza();
             }
         }, 24 * 60 * 60 * 1000);
 
         return () => {
             clearTimeout(timeoutId);
             clearInterval(intervalo);
-            ejecutado = true;
         };
     }, [mounted]);
 
-    return null; // 👈 No renderiza nada, solo ejecuta lógica
+    return null;
 }

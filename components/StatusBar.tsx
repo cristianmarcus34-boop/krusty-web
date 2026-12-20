@@ -9,12 +9,10 @@ export default function StatusBar() {
   const [visible, setVisible] = useState(false);
   const channelRef = useRef<any>(null);
 
-  // Ref para el audio y para seguir el último estado conocido (evita sonidos repetidos)
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ultimoEstadoRef = useRef<string | null>(null);
 
   useEffect(() => {
-    // Inicializar el audio (Correcaminos)
     audioRef.current = new Audio('/sounds/correcaminos-bip.mp3');
     audioRef.current.volume = 0.5;
 
@@ -38,7 +36,6 @@ export default function StatusBar() {
 
       if (data && !esEstadoFinalizado(data.estado)) {
         const pedidoNormalizado = { ...data, estado: normalizarEstadoPedido(data.estado) };
-        // Si el estado en la DB es distinto al que teníamos guardado, y no es la primera carga...
         if (ultimoEstadoRef.current && pedidoNormalizado.estado !== ultimoEstadoRef.current) {
           playStatusSound();
         }
@@ -58,7 +55,7 @@ export default function StatusBar() {
     const playStatusSound = () => {
       if (audioRef.current) {
         audioRef.current.currentTime = 0;
-        audioRef.current.play().catch(e => console.log("Audio bloqueado por el navegador hasta interacción:", e));
+        audioRef.current.play().catch((e) => console.log("Audio bloqueado por el navegador hasta interacción:", e));
       }
     };
 
@@ -75,7 +72,6 @@ export default function StatusBar() {
           (payload) => {
             const nuevoEstado = normalizarEstadoPedido(payload.new.estado);
 
-            // Si el estado cambió, disparamos sonido
             if (nuevoEstado !== ultimoEstadoRef.current) {
               playStatusSound();
             }
@@ -105,12 +101,11 @@ export default function StatusBar() {
   if (!pedido || !visible) return null;
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-999 w-[92%] max-w-400">
+    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[90] w-[92%] max-w-md">
       <Link href={`/pedido/${pedido.id}`}>
-        <div className="bg-black border-4 border-[#FFCA28] p-4 rounded-[2.5rem] shadow-[0_8px_0_0_#D32F2F] flex items-center justify-between group active:scale-95 transition-all duration-300 animate-in fade-in slide-in-from-bottom-5">
-
-          <div className="flex items-center gap-4">
-            <div className={`text-3xl ${pedido.estado === 'en_camino' ? 'animate-bounce' : 'animate-pulse'}`}>
+        <div className="bg-zinc-950/95 backdrop-blur-md border border-[#FFBC0D]/60 px-4 py-3 rounded-2xl shadow-[0_12px_30px_rgba(0,0,0,0.3)] flex items-center justify-between group active:scale-[0.98] transition-all duration-200">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`text-2xl shrink-0 ${pedido.estado === 'en_camino' ? 'animate-bounce' : 'animate-pulse'}`}>
               {pedido.estado === 'pendiente' && '📩'}
               {pedido.estado === 'pago_pendiente' && '💳'}
               {pedido.estado === 'confirmado' && '✅'}
@@ -119,11 +114,11 @@ export default function StatusBar() {
               {pedido.estado === 'en_camino' && '🛵'}
             </div>
 
-            <div>
-              <p className="text-[9px] font-black uppercase text-[#FFCA28] tracking-widest leading-none mb-1">
-                TU PEDIDO ESTÁ:
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase text-[#FFBC0D] tracking-wider leading-none mb-1">
+                Tu pedido está
               </p>
-              <p className="text-white font-black uppercase italic text-sm tracking-tight">
+              <p className="text-white font-extrabold text-sm tracking-tight truncate">
                 {pedido.estado === 'pendiente' && 'Recibido'}
                 {pedido.estado === 'pago_pendiente' && 'Pago pendiente'}
                 {pedido.estado === 'confirmado' && 'Confirmado'}
@@ -134,8 +129,8 @@ export default function StatusBar() {
             </div>
           </div>
 
-          <div className="bg-[#FFCA28] text-black px-4 py-2 rounded-2xl font-black text-[10px] uppercase italic border-2 border-black group-hover:bg-white transition-colors shadow-[2px_2px_0_0_#000]">
-            VER ➜
+          <div className="bg-[#FFBC0D] text-zinc-950 px-3.5 py-1.5 rounded-xl font-extrabold text-xs group-hover:bg-white transition-colors shrink-0">
+            Ver →
           </div>
         </div>
       </Link>

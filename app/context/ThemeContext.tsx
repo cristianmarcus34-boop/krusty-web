@@ -1,7 +1,6 @@
-// app/context/ThemeContext.tsx
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 
 type Theme = 'light' | 'dark';
 
@@ -13,56 +12,64 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+function applyThemeClass(nextTheme: Theme) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.classList.toggle('dark', nextTheme === 'dark');
+  document.documentElement.dataset.theme = nextTheme;
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>('light');
+  const [theme, setThemeState] = useState<Theme>('light');
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    try {
+      const savedTheme = localStorage.getItem('krusty-theme') as Theme | null;
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const initialTheme: Theme = savedTheme === 'dark' || savedTheme === 'light'
+        ? savedTheme
+        : (prefersDark ? 'dark' : 'light');
 
-    if (typeof window !== 'undefined') {
-      try {
-        const savedTheme = localStorage.getItem('krusty-theme') as Theme | null;
-        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      setThemeState(initialTheme);
+      applyThemeClass(initialTheme);
+    } catch (error) {
+      console.error('Error loading theme:', error);
+    }
+  }, []);
 
-        const initialTheme = savedTheme || (prefersDark ? 'dark' : 'light');
-        setTheme(initialTheme);
-
-        if (initialTheme === 'dark') {
-          document.documentElement.classList.add('dark');
-        } else {
-          document.documentElement.classList.remove('dark');
-        }
-      } catch (error) {
-        console.error('Error loading theme:', error);
-      }
+  const setTheme = useCallback((nextTheme: Theme) => {
+    setThemeState(nextTheme);
+    applyThemeClass(nextTheme);
+    try {
+      localStorage.setItem('krusty-theme', nextTheme);
+    } catch (error) {
+      console.error('Error saving theme:', error);
     }
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && mounted) {
-      try {
-        localStorage.setItem('krusty-theme', theme);
-
-        if (theme === 'dark') {
-          document.documentElement.classList.add('dark');
-        } else {
-          document.documentElement.classList.remove('dark');
-        }
-      } catch (error) {
-        console.error('Error saving theme:', error);
-      }
+    if (!mounted) return;
+    applyThemeClass(theme);
+    try {
+      localStorage.setItem('krusty-theme', theme);
+    } catch (error) {
+      console.error('Error saving theme:', error);
     }
   }, [theme, mounted]);
 
-  const toggleTheme = () => {
-    setTheme(prev => prev === 'light' ? 'dark' : 'light');
-  };
-
-  // Evitar errores de hidratación
-  if (!mounted) {
-    return <>{children}</>;
-  }
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => {
+      const next: Theme = prev === 'light' ? 'dark' : 'light';
+      applyThemeClass(next);
+      try {
+        localStorage.setItem('krusty-theme', next);
+      } catch (error) {
+        console.error('Error saving theme:', error);
+      }
+      return next;
+    });
+  }, []);
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>

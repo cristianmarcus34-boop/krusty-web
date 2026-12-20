@@ -24,15 +24,20 @@ export interface ResultadoEnvio {
     tiempo_minutos: number;
     disponible: boolean;
     mensaje?: string;
-    metodo_calculo?: 'GOOGLE_MAPS' | 'HAVERSINE_FALLBACK';
+    metodo_calculo?: 'GOOGLE_MAPS' | 'HAVERSINE_FALLBACK' | 'MANUAL';
 }
 
-/**
- * Función auxiliar para calcular la distancia en línea recta (Fórmula de Haversine).
- * Sirve como fallback en caso de error/caída de la API de Google Maps.
- */
+function normalizarDireccionAR(direccion: string): string {
+    const limpia = direccion.trim().replace(/\s+/g, ' ');
+    const lower = limpia.toLowerCase();
+    if (lower.includes('argentina') || lower.includes('buenos aires') || lower.includes('quilmes')) {
+        return limpia;
+    }
+    return `${limpia}, Quilmes, Buenos Aires, Argentina`;
+}
+
 function calcularDistanciaHaversine(lat1: number, lon1: number, lat2: number, lon2: number): number {
-    const R = 6371; // Radio de la Tierra en km
+    const R = 6371;
     const dLat = ((lat2 - lat1) * Math.PI) / 180;
     const dLon = ((lon2 - lon1) * Math.PI) / 180;
     const a =
@@ -42,32 +47,37 @@ function calcularDistanciaHaversine(lat1: number, lon1: number, lat2: number, lo
         Math.sin(dLon / 2) *
         Math.sin(dLon / 2);
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c; // Distancia en km
+    return R * c;
 }
 
-/**
- * Geocodifica una dirección del cliente invocando el endpoint /api/delivery
- */
 export async function geocodificarDireccion(direccion: string): Promise<Ubicacion | null> {
     try {
         const direccionLimpia = direccion.trim();
-        if (!direccionLimpia) return null;
+        if (direccionLimpia.length < 6) return null;
 
-        console.log('🌐 Geocodificando dirección mediante API Server...');
-        const res = await fetch('/api/delivery', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'geocode', direccion: direccionLimpia }),
-        });
+        const candidatos = [direccionLimpia, normalizarDireccionAR(direccionLimpia)];
 
-        const data = await res.json();
+        for (const query of candidatos) {
+            const res = await fetch('/api/delivery', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'geocode', direccion: query }),
+            });
 
-        if (res.ok && data.success && data.ubicacion) {
-            console.log('✅ Ubicación obtenida:', data.ubicacion);
-            return data.ubicacion;
+            const data = await res.json().catch(() => ({}));
+
+            if (res.ok && data.success && data.ubicacion) {
+                return data.ubicacion;
+            }
+
+            // Si es error de billing/permisos en el servidor, no tiene sentido reintentar otro formato
+            const errMsg = String(data?.error || data?.message || '').toLowerCase();
+            if (res.status >= 500 || errMsg.includes('billing') || errMsg.includes('denied')) {
+                console.warn('⚠️ [Delivery] Error de servicio/billing en /api/delivery:', data?.error || data?.message);
+                return null;
+            }
         }
 
-        console.warn('⚠️ No se pudo geocodificar la dirección:', data.error || data.message);
         return null;
     } catch (error) {
         console.error('❌ Error en geocodificarDireccion:', error);
@@ -75,22 +85,22 @@ export async function geocodificarDireccion(direccion: string): Promise<Ubicacio
     }
 }
 
-/**
- * Calcula distancia, precio y factibilidad de entrega invocando /api/delivery
- */
 export async function calcularEnvio(
     cliente: string | Ubicacion
 ): Promise<ResultadoEnvio> {
     const direccionTexto = typeof cliente === 'string' ? cliente : cliente.direccion;
 
     try {
-        console.log('🚗 Calculando costo de envío para:', direccionTexto);
+        const tieneCoordenadasValidas =
+            typeof cliente !== 'string' &&
+            Number.isFinite(cliente.lat) &&
+            Number.isFinite(cliente.lng) &&
+            cliente.lat !== 0 &&
+            cliente.lng !== 0;
 
-        // Obtener la ubicación (coordenadas) del cliente
-        const ubicacionCliente =
-            typeof cliente !== 'string' && cliente.lat && cliente.lng
-                ? cliente
-                : await geocodificarDireccion(direccionTexto);
+        const ubicacionCliente = tieneCoordenadasValidas
+            ? cliente
+            : await geocodificarDireccion(direccionTexto);
 
         if (!ubicacionCliente) {
             return {
@@ -98,7 +108,7 @@ export async function calcularEnvio(
                 precio: 0,
                 tiempo_minutos: 0,
                 disponible: false,
-                mensaje: 'No pudimos geolocalizar tu dirección. Por favor, verificá que la calle y número sean correctos.',
+                mensaje: 'No pudimos geolocalizar esa dirección. Agregá localidad/barrio o usá dirección manual.',
             };
         }
 
@@ -106,7 +116,6 @@ export async function calcularEnvio(
         let tiempoMinutos = 0;
         let usadoFallback = false;
 
-        // Llama al servidor Next.js para evitar bloqueos de CORS
         try {
             const res = await fetch('/api/delivery', {
                 method: 'POST',
@@ -118,7 +127,7 @@ export async function calcularEnvio(
                 }),
             });
 
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
 
             if (res.ok && data.success) {
                 distanciaKm = data.distanciaMetros / 1000;
@@ -126,10 +135,7 @@ export async function calcularEnvio(
             } else {
                 throw new Error(data.error || 'Falla en la respuesta de la API interna');
             }
-        } catch (matrixErr) {
-            console.warn('⚠️ Falla en la solicitud del cálculo principal. Usando cálculo de contingencia (Haversine)...', matrixErr);
-
-            // Fallback: cálculo en línea recta + 25% estimado por trazado urbano
+        } catch {
             const distanciaDirecta = calcularDistanciaHaversine(
                 LOCAL_LAT,
                 LOCAL_LNG,
@@ -141,33 +147,26 @@ export async function calcularEnvio(
             usadoFallback = true;
         }
 
-        // Redondear distancia a 1 decimal
         const distanciaFinalKm = Math.round(distanciaKm * 10) / 10;
 
-        // Validar radio de cobertura
         if (distanciaFinalKm > TARIFAS.distancia_maxima) {
-            console.warn(`⚠️ Distancia de ${distanciaFinalKm} km excede el límite de ${TARIFAS.distancia_maxima} km`);
             return {
                 distancia_km: distanciaFinalKm,
                 precio: 0,
                 tiempo_minutos: tiempoMinutos,
                 disponible: false,
-                mensaje: `Tu ubicación está a ${distanciaFinalKm} km. Lo sentimos, nuestro radio máximo de entrega es de ${TARIFAS.distancia_maxima} km.`,
+                mensaje: `Tu ubicación está a ${distanciaFinalKm} km. Nuestro radio máximo de entrega es de ${TARIFAS.distancia_maxima} km.`,
                 metodo_calculo: usadoFallback ? 'HAVERSINE_FALLBACK' : 'GOOGLE_MAPS',
             };
         }
 
-        // Calcular tarifa de envío
         let precioBase = TARIFAS.base;
         if (distanciaFinalKm > TARIFAS.distancia_minima) {
             const kmAdicionales = distanciaFinalKm - TARIFAS.distancia_minima;
             precioBase += kmAdicionales * TARIFAS.por_km;
         }
 
-        // Redondeo a múltiplos de $50
         const precioFinal = Math.ceil(precioBase / 50) * 50;
-
-        console.log(`✅ Envío calculado: ${distanciaFinalKm} km | $${precioFinal} | ~${tiempoMinutos} min`);
 
         return {
             distancia_km: distanciaFinalKm,
@@ -183,7 +182,7 @@ export async function calcularEnvio(
             precio: 0,
             tiempo_minutos: 0,
             disponible: false,
-            mensaje: 'Ocurrió un problema inesperado al calcular el envío. Por favor, intentá nuevamente.',
+            mensaje: 'Ocurrió un problema al calcular el envío. Podés continuar con dirección manual.',
         };
     }
 }

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* 0. CARGA DE FUENTE SIMPSON - Optimizada */
 @font-face {
@@ -10,55 +11,51 @@
 }
 
 /* ==========================================
-   SISTEMA DE TEMAS CLARO/OSCURO
+   SISTEMA DE TEMAS CLARO / OSCURO (MODERNO)
    ========================================== */
 
-/* Variables por defecto (modo claro) */
 :root {
-  --bg-primary: #FAFAFA;
+  --bg-primary: #F7F7F8;
   --bg-secondary: #FFFFFF;
   --bg-card: #FFFFFF;
-  --bg-input: #F5F5F5;
-  --bg-nav: rgba(255, 255, 255, 0.95);
-  --text-primary: #1A1A1A;
-  --text-secondary: #333333;
-  --text-muted: #666666;
+  --bg-input: #F3F4F6;
+  --bg-nav: rgba(255, 255, 255, 0.94);
+  --text-primary: #111827;
+  --text-secondary: #374151;
+  --text-muted: #6B7280;
   --text-inverted: #FFFFFF;
-  --border-color: #000000;
-  --shadow-color: rgba(0, 0, 0, 0.3);
-  --accent-color: #D32F2F;
-  --accent-hover: #b0151a;
-  --yellow: #FFCA28;
-  --yellow-hover: #f5b800;
+  --border-color: #E5E7EB;
+  --shadow-color: rgba(17, 24, 39, 0.08);
+  --accent-color: #DA291C;
+  --accent-hover: #B91C1C;
+  --yellow: #FFBC0D;
+  --yellow-hover: #EAB308;
 }
 
-/* Variables para modo oscuro */
 .dark {
-  --bg-primary: #0d0d0d;
-  --bg-secondary: #1a1a1a;
-  --bg-card: #1f1f1f;
-  --bg-input: #2a2a2a;
-  --bg-nav: rgba(26, 26, 26, 0.95);
-  --text-primary: #FAD02C;
-  --text-secondary: #FFD700;
-  --text-muted: #aa8833;
-  --text-inverted: #1A1A1A;
-  --border-color: #FAD02C;
-  --shadow-color: rgba(250, 208, 44, 0.15);
-  --accent-color: #E21B22;
-  --accent-hover: #ff4444;
-  --yellow: #FAD02C;
-  --yellow-hover: #ffe066;
+  --bg-primary: #0F0F11;
+  --bg-secondary: #16161A;
+  --bg-card: #1C1C21;
+  --bg-input: #26262D;
+  --bg-nav: rgba(22, 22, 26, 0.94);
+  --text-primary: #F9FAFB;
+  --text-secondary: #E5E7EB;
+  --text-muted: #9CA3AF;
+  --text-inverted: #111827;
+  --border-color: #2E2E36;
+  --shadow-color: rgba(0, 0, 0, 0.45);
+  --accent-color: #EF4444;
+  --accent-hover: #DC2626;
+  --yellow: #FFBC0D;
+  --yellow-hover: #FACC15;
 }
 
-/* Aplicar variables al body */
 body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* Transiciones suaves acotadas para mejor rendimiento en mobile */
 a,
 button,
 input,
@@ -73,30 +70,24 @@ textarea,
     transform 0.2s ease;
 }
 
-/* ✅ Eliminar sombra de texto en elementos específicos */
 .no-text-shadow {
   text-shadow: none !important;
 }
 
-h1,
-h2,
-h3,
-h4,
+/* Marca / acento opcional: ya no pisa todos los h1-h4 por defecto */
 .font-krusty {
-  font-family: 'Simpsonfont', sans-serif !important;
+  font-family: 'Simpsonfont', sans-serif;
   font-weight: normal;
-  text-transform: uppercase;
   letter-spacing: 0.03em;
   line-height: 1.05;
   text-shadow: none;
 }
 
-/* ✅ NUEVO: Utilidad para dar más "peso" visual a la Simpsonfont */
 .font-krusty-bold {
   text-shadow: 0.5px 0 0 currentColor, -0.5px 0 0 currentColor;
 }
 
-/* 3. Utilidades */
+/* Utilidades */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -106,22 +97,22 @@ h4,
   scrollbar-width: none;
 }
 
-/* 4. Efecto Sticker - GPU Accelerated */
+/* Efecto tarjeta limpia (reemplaza el sticker con borde negro grueso) */
 .sticker {
-  border: 3px solid black;
-  box-shadow: 5px 5px 0px 0px rgba(0, 0, 0, 1);
-  transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s;
+  border: 1px solid var(--border-color);
+  box-shadow: 0 10px 25px -5px var(--shadow-color);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
   will-change: transform;
 }
 
 .sticker:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 7px 7px 0px 0px rgba(0, 0, 0, 1);
+  transform: translateY(-2px);
+  box-shadow: 0 16px 30px -8px var(--shadow-color);
 }
 
-/* 5. Scrollbar Estilo Springfield */
+/* Scrollbar limpio */
 ::-webkit-scrollbar {
-  width: 10px;
+  width: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -129,16 +120,15 @@ h4,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--accent-color);
-  border-radius: 10px;
-  border: 2px solid var(--border-color);
+  background: rgba(156, 163, 175, 0.45);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--accent-hover);
+  background: var(--accent-color);
 }
 
-/* 7. SISTEMA DE ANIMACIONES */
+/* Animaciones */
 @keyframes float {
 
   0%,
@@ -147,7 +137,7 @@ h4,
   }
 
   50% {
-    transform: translateY(-10px);
+    transform: translateY(-6px);
   }
 }
 
@@ -159,15 +149,17 @@ h4,
 @keyframes fadeUp {
   from {
     opacity: 0;
+    transform: translateY(6px);
   }
 
   to {
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
 .animate-fade-up {
-  animation: fadeUp 0.5s ease-out;
+  animation: fadeUp 0.35s ease-out;
 }
 
 @keyframes shimmer {
@@ -196,123 +188,22 @@ h4,
   animation: shimmer 3s infinite;
 }
 
-/* 8. Componentes UI */
 .status-badge {
   padding: 4px 12px;
   border-radius: 9999px;
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 800;
   text-transform: uppercase;
-  border: 2px solid black;
-  box-shadow: 2px 2px 0px 0px black;
-  background: white;
+  border: 1px solid var(--border-color);
+  box-shadow: 0 2px 8px var(--shadow-color);
+  background: var(--bg-card);
 }
 
 .glass-effect {
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: var(--bg-nav);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
-
-.dark .glass-effect {
-  background: rgba(26, 26, 26, 0.95);
-}
-
-/* ==========================================
-   ESTILOS MEJORADOS PARA MODO OSCURO
-   ========================================== */
-
-.dark .bg-white {
-  background-color: var(--bg-card) !important;
-}
-
-.dark .bg-stone-100 {
-  background-color: var(--bg-input) !important;
-}
-
-.dark .text-stone-500,
-.dark .text-stone-400,
-.dark .text-stone-600,
-.dark .text-stone-700 {
-  color: var(--text-muted) !important;
-}
-
-.dark .text-black {
-  color: var(--text-primary) !important;
-}
-
-.dark .border-black {
-  border-color: var(--border-color) !important;
-}
-
-.dark .shadow-\[8px_8px_0px_0px_rgba\(0\,0\,0\,1\)\] {
-  box-shadow: 8px 8px 0px 0px var(--shadow-color) !important;
-}
-
-.dark .shadow-\[6px_6px_0px_0px_rgba\(0\,0\,0\,1\)\] {
-  box-shadow: 6px 6px 0px 0px var(--shadow-color) !important;
-}
-
-.dark .shadow-\[4px_4px_0px_0px_rgba\(0\,0\,0\,1\)\] {
-  box-shadow: 4px 4px 0px 0px var(--shadow-color) !important;
-}
-
-.dark .shadow-\[3px_3px_0px_0px_rgba\(0\,0\,0\,1\)\] {
-  box-shadow: 3px 3px 0px 0px var(--shadow-color) !important;
-}
-
-.dark .shadow-\[2px_2px_0px_0px_rgba\(0\,0\,0\,1\)\] {
-  box-shadow: 2px 2px 0px 0px var(--shadow-color) !important;
-}
-
-.dark .bg-\[\#FFCA28\] {
-  background-color: var(--yellow) !important;
-  color: #000 !important;
-}
-
-.dark .bg-\[\#FFCA28\]:hover {
-  background-color: var(--yellow-hover) !important;
-}
-
-.dark .bg-\[\#D32F2F\] {
-  background-color: var(--accent-color) !important;
-}
-
-.dark .bg-\[\#D32F2F\]:hover {
-  background-color: var(--accent-hover) !important;
-}
-
-.dark .bg-white\/95 {
-  background-color: var(--bg-nav) !important;
-}
-
-.dark .bg-\[\#FFCA28\]\/20 {
-  background-color: rgba(250, 208, 44, 0.2) !important;
-}
-
-.dark .border-\[\#FFCA28\]\/50 {
-  border-color: rgba(250, 208, 44, 0.3) !important;
-}
-
-.dark .text-\[\#D32F2F\] {
-  color: var(--accent-color) !important;
-}
-
-.dark .text-\[\#FFCA28\] {
-  color: var(--yellow) !important;
-}
-
-.dark .bg-\[\#fafafa\] {
-  background-color: var(--bg-primary) !important;
-}
-
-.dark .bg-stone-50 {
-  background-color: var(--bg-secondary) !important;
-}
-
-/* ==========================================
-   ANIMACIONES DEL BANNER DE NOTIFICACIONES
-   ========================================== */
 
 @keyframes slideUp {
   from {
@@ -346,7 +237,6 @@ h4,
   animation: slideDown 0.3s ease-in forwards;
 }
 
-/* Animación de rotación inversa para el spinner */
 @keyframes spin-reverse {
   from {
     transform: rotate(0deg);
