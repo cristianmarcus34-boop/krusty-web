@@ -1,4 +1,4 @@
-// components/CartDrawer.tsx - VERSIÓN COMPLETA CON FALLBACK MANUAL DE DIRECCIÓN
+// components/CartDrawer.tsx - VERSIÓN COMPLETA CON FALLBACK MANUAL DE DIRECCIÓN Y VARIANTES DINÁMICAS
 "use client";
 
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
@@ -10,6 +10,7 @@ import LocationPicker from '@/components/LocationPicker';
 import { calcularEnvio, ResultadoEnvio } from '@/services/deliveryService';
 import { useGoogleMaps } from '@/lib/googleMapsLoader';
 import { useBeneficios } from '../app/hooks/useBeneficios';
+import { obtenerRecargoSuper, RECARGO_SUPER_DEFAULT } from '@/lib/recargoSuper';
 
 declare global {
   interface Window {
@@ -25,15 +26,38 @@ const MINIMO_ENVIO_GRATIS = 19000;
 const MAX_DESCUENTO_TOTAL = 0.25;
 const MINIMO_PARA_PUNTOS = 15000;
 
+type VarianteBurger = 'regular' | 'super';
+
 interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+}
+
+function resolverVariante(
+  item: any,
+  recargoVigente: number
+): { key: VarianteBurger; label: string; delta: number } {
+  const raw = String(item?.variant ?? item?.variante ?? item?.tamano ?? '').toLowerCase();
+  if (raw === 'super' || raw === 'súper') {
+    return {
+      key: 'super',
+      label: 'Súper (125g · Fargo)',
+      delta: recargoVigente,
+    };
+  }
+  return {
+    key: 'regular',
+    label: 'Regular (85g · Sésamo)',
+    delta: 0,
+  };
 }
 
 export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
   const router = useRouter();
   const { isLoaded, loadError } = useGoogleMaps();
   const [mounted, setMounted] = useState(false);
+
+  const [recargoSuper, setRecargoSuper] = useState<number>(RECARGO_SUPER_DEFAULT);
 
   // Estado para fallback manual si Google Maps falla (ej. BillingNotEnabledMapError) o si el usuario lo elige
   const [mapsAuthError, setMapsAuthError] = useState(false);
@@ -67,6 +91,18 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
   const [mpUrl, setMpUrl] = useState('');
   const [mensajeWhatsApp, setMensajeWhatsApp] = useState('');
   const [numeroTelefonoWhatsApp, setNumeroTelefonoWhatsApp] = useState('');
+
+  // Cargar recargo_super vigente desde DB al abrir el drawer o montar
+  useEffect(() => {
+    if (!isOpen && mounted) return;
+    let activo = true;
+    obtenerRecargoSuper({ force: true }).then((valor) => {
+      if (activo) setRecargoSuper(valor);
+    });
+    return () => {
+      activo = false;
+    };
+  }, [isOpen, mounted]);
 
   // Detectar errores de facturación/autenticación de Google Maps en tiempo de ejecución
   useEffect(() => {
@@ -395,7 +431,30 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
     return () => clearTimeout(timer);
   }, [ubicacionSeleccionada, customer.tipoEntrega, usarDireccionManual]);
 
-  const subtotal = total();
+  const getPrecioUnitarioAjustado = useCallback(
+    (item: any): number => {
+      const variante = resolverVariante(item, recargoSuper);
+      const precioGuardado = Number(item.precioUnitarioTotal ?? item.precio ?? 0) || 0;
+      if (variante.key !== 'super') return precioGuardado;
+
+      const deltaAnterior =
+        typeof item.variantDelta === 'number' && Number.isFinite(item.variantDelta)
+          ? item.variantDelta
+          : recargoSuper;
+      const baseSinDelta = Math.max(0, precioGuardado - deltaAnterior);
+      return baseSinDelta + recargoSuper;
+    },
+    [recargoSuper]
+  );
+
+  const subtotal = useMemo(
+    () =>
+      items.reduce(
+        (acc: number, item: any) => acc + getPrecioUnitarioAjustado(item) * item.quantity,
+        0
+      ),
+    [items, getPrecioUnitarioAjustado]
+  );
 
   const descuentoNivelAplicado = useMemo(() => {
     if (items.length === 0) return 0;
@@ -418,7 +477,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
   const costoEnvio = useMemo(() => {
     if (customer.tipoEntrega === 'Retiro') return 0;
     if (subtotal >= MINIMO_ENVIO_GRATIS) return 0;
-    if (usarDireccionManual) return 0; // En modo manual se coordina por WhatsApp sin bloquear checkout
+    if (usarDireccionManual) return 0;
     if (resultadoEnvio?.disponible) return resultadoEnvio.precio;
     return null;
   }, [customer.tipoEntrega, resultadoEnvio, subtotal, usarDireccionManual]);
@@ -581,6 +640,32 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
     return `$${costoEnvio.toLocaleString('es-AR')}`;
   }, [customer.tipoEntrega, envioGratisAplicado, usarDireccionManual, costoEnvio]);
 
+  const buildItemsPayload = useCallback(
+    () =>
+      items.map((item: any) => {
+        const variante = resolverVariante(item, recargoSuper);
+        const unitPriceAjustado = getPrecioUnitarioAjustado(item);
+        const extras = (item.extrasElegidos || []).map((e: any) => ({
+          id: e.id ?? null,
+          nombre: e.nombre,
+        }));
+        return {
+          id: item.cartId ?? item.id ?? null,
+          productId: item.id ?? item.producto_id ?? null,
+          title: item.nombre,
+          nombre: item.nombre,
+          variant: variante.key,
+          variantLabel: variante.label,
+          variantDelta: variante.delta,
+          extras,
+          quantity: item.quantity,
+          unit_price: unitPriceAjustado,
+          currency_id: 'ARS',
+        };
+      }),
+    [items, recargoSuper, getPrecioUnitarioAjustado]
+  );
+
   const handlePagarConMP = async () => {
     const userId = await obtenerUsuarioParaPedido();
     if (!userId) return;
@@ -593,6 +678,9 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
     setProcesandoPagoMP(true);
 
     try {
+      const recargoFresco = await obtenerRecargoSuper({ force: true });
+      setRecargoSuper(recargoFresco);
+
       localStorage.setItem('krusty-customer-v5', JSON.stringify(customer));
       localStorage.setItem('krusty_user_telefono', customer.telefono);
 
@@ -601,7 +689,10 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
           ? formatearDireccionDelivery()
           : `🏠 RETIRO POR LOCAL (${DIRECCION_LOCAL})`;
 
-      const itemsResumenDB = items.map((i) => `${i.quantity}x ${i.nombre}`).join(', ');
+      const itemsPayload = buildItemsPayload();
+      const itemsResumenDB = itemsPayload
+        .map((i) => `${i.quantity}x ${i.title} [${i.variant === 'super' ? 'SÚPER' : 'REGULAR'}]`)
+        .join(', ');
 
       const pedidoData = {
         cliente_nombre: customer.nombre,
@@ -614,6 +705,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         costo_envio: costoEnvio ?? 0,
         estado: 'pago_pendiente',
         resumenes_de_elementos: itemsResumenDB,
+        items_json: itemsPayload,
         notas: customer.notes || null,
         id_de_usuario: userId,
         puntos_usados: puntosAUsar,
@@ -630,9 +722,9 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         .select()
         .maybeSingle();
 
-      if (error) {
+      if (error || !pedidoGuardado) {
         console.error('❌ Error al guardar pedido:', error);
-        throw new Error(`Error al guardar pedido: ${error.message}`);
+        throw new Error(`Error al guardar pedido: ${error?.message || 'sin respuesta'}`);
       }
 
       const infoPedido = { id: pedidoGuardado.id, fecha: new Date().getTime() };
@@ -658,13 +750,14 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         (descuentoPorPuntos > 0 ? `⭐ *PUNTOS USADOS:* ${puntosAUsar} pts (-$${descuentoPorPuntos.toLocaleString('es-AR')})\n` : '') +
         (descuentoNivelAplicado > 0 && descuentoPorPuntos > 0 ? `ℹ️ *Descuento acumulado limitado al 25% del subtotal*\n` : '') +
         `━━━━━━━━━━━━━━━━━━━━━━━━\n\n` +
-        items.map((item) => {
-          const extrasMsj = item.extrasElegidos?.length
-            ? item.extrasElegidos.map((e) => `\n   └ + ${e.nombre}`).join('')
+        itemsPayload.map((item) => {
+          const extrasMsj = item.extras.length
+            ? item.extras.map((e: any) => `\n   └ + ${e.nombre}`).join('')
             : '';
+          const tamLabel = item.variant === 'super' ? 'SÚPER' : 'REGULAR';
           return (
-            `🍔 *${item.quantity}x* ${item.nombre.toUpperCase()}${extrasMsj}\n` +
-            `💰 Subtotal: $${(item.precioUnitarioTotal * item.quantity).toLocaleString('es-AR')}`
+            `🍔 *${item.quantity}x* ${item.title.toUpperCase()} (${tamLabel})${extrasMsj}\n` +
+            `💰 Subtotal: $${(item.unit_price * item.quantity).toLocaleString('es-AR')}`
           );
         }).join('\n\n') +
         `\n\n━━━━━━━━━━━━━━━━━━━━━━━━\n` +
@@ -683,12 +776,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           orderId: pedidoGuardado.id,
-          items: items.map((item) => ({
-            title: item.nombre,
-            quantity: item.quantity,
-            unit_price: item.precioUnitarioTotal,
-            currency_id: 'ARS',
-          })),
+          items: itemsPayload,
           shippingCost: costoEnvio ?? 0,
           customer: {
             nombre: customer.nombre,
@@ -732,6 +820,8 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
     setIsSending(true);
 
     try {
+      await obtenerRecargoSuper({ force: true });
+
       localStorage.setItem('krusty-customer-v5', JSON.stringify(customer));
       localStorage.setItem('krusty_user_telefono', customer.telefono);
 
@@ -748,12 +838,14 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         detallePago = `Transferencia Manual (Alias: ${ALIAS_TRANSFERENCIA})`;
       }
 
-      const itemsResumenDB = items
+      const itemsPayload = buildItemsPayload();
+      const itemsResumenDB = itemsPayload
         .map((i) => {
-          const extras = i.extrasElegidos?.length
-            ? ` (+${i.extrasElegidos.map((e) => e.nombre).join(', ')})`
+          const extras = i.extras.length
+            ? ` (+${i.extras.map((e: any) => e.nombre).join(', ')})`
             : '';
-          return `${i.quantity}x ${i.nombre}${extras}`;
+          const tam = i.variant === 'super' ? 'SÚPER' : 'REGULAR';
+          return `${i.quantity}x ${i.title} [${tam}]${extras}`;
         })
         .join(', ');
 
@@ -768,6 +860,7 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         costo_envio: costoEnvio ?? 0,
         estado: customer.metodoPago === 'Transferencia' ? 'pago_pendiente' : 'pendiente',
         resumenes_de_elementos: itemsResumenDB,
+        items_json: itemsPayload,
         notas: customer.notes || null,
         id_de_usuario: userId,
         puntos_usados: puntosAUsar,
@@ -786,9 +879,9 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         .select()
         .maybeSingle();
 
-      if (error) {
+      if (error || !pedidoGuardado) {
         console.error('❌ Error al guardar pedido:', error);
-        throw new Error(`Error al guardar pedido: ${error.message}`);
+        throw new Error(`Error al guardar pedido: ${error?.message || 'sin respuesta'}`);
       }
 
       if (puntosAUsar > 0 && userId && customer.metodoPago === 'Efectivo') {
@@ -831,13 +924,14 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         (descuentoPorPuntos > 0 ? `⭐ *PUNTOS USADOS:*  ${puntosAUsar} pts (-$${descuentoPorPuntos.toLocaleString('es-AR')})\n` : '') +
         (descuentoNivelAplicado > 0 && descuentoPorPuntos > 0 ? `ℹ️ *Descuento acumulado limitado al 25% del subtotal*\n` : '') +
         `━━━━━━━━━━━━━━━━━━━━━━━━\n\n` +
-        items.map((item) => {
-          const extrasMsj = item.extrasElegidos?.length
-            ? item.extrasElegidos.map((e) => `\n   └ + ${e.nombre}`).join('')
+        itemsPayload.map((item) => {
+          const extrasMsj = item.extras.length
+            ? item.extras.map((e: any) => `\n   └ + ${e.nombre}`).join('')
             : '';
+          const tamLabel = item.variant === 'super' ? 'SÚPER' : 'REGULAR';
           return (
-            `🍔 *${item.quantity}x* ${item.nombre.toUpperCase()}${extrasMsj}\n` +
-            `💰 Subtotal: $${(item.precioUnitarioTotal * item.quantity).toLocaleString('es-AR')}`
+            `🍔 *${item.quantity}x* ${item.title.toUpperCase()} (${tamLabel})${extrasMsj}\n` +
+            `💰 Subtotal: $${(item.unit_price * item.quantity).toLocaleString('es-AR')}`
           );
         }).join('\n\n') +
         `\n\n━━━━━━━━━━━━━━━━━━━━━━━━\n` +
@@ -1047,59 +1141,70 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                       </p>
                     </button>
                   ) : (
-                    items.map((item) => (
-                      <div
-                        key={`cart-item-${item.cartId}`}
-                        className="flex items-center gap-3 p-3 bg-white dark:bg-[#1C1C21] rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm"
-                      >
-                        <img
-                          src={item.imagen}
-                          className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover shrink-0 bg-zinc-100"
-                          alt={item.nombre}
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src = '/images/placeholder-burger.jpg';
-                          }}
-                        />
-                        <div className="flex-1 min-w-0">
-                          <h4 className="font-extrabold text-xs sm:text-sm truncate text-zinc-900 dark:text-white">
-                            {item.nombre}
-                          </h4>
-                          {item.extrasElegidos?.length > 0 && (
-                            <p className="text-[11px] text-zinc-500 truncate">
-                              +{item.extrasElegidos.map((e) => e.nombre).join(', ')}
+                    items.map((item: any) => {
+                      const variante = resolverVariante(item, recargoSuper);
+                      const unitPriceAjustado = getPrecioUnitarioAjustado(item);
+                      return (
+                        <div
+                          key={`cart-item-${item.cartId}`}
+                          className="flex items-center gap-3 p-3 bg-white dark:bg-[#1C1C21] rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm"
+                        >
+                          <img
+                            src={item.imagen}
+                            className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover shrink-0 bg-zinc-100"
+                            alt={item.nombre}
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).src = '/images/placeholder-burger.jpg';
+                            }}
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <h4 className="font-extrabold text-xs sm:text-sm truncate text-zinc-900 dark:text-white">
+                                {item.nombre}
+                              </h4>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300">
+                                {variante.key === 'super'
+                                  ? `Súper +$${recargoSuper.toLocaleString('es-AR')}`
+                                  : 'Regular'}
+                              </span>
+                            </div>
+                            {item.extrasElegidos?.length > 0 && (
+                              <p className="text-[11px] text-zinc-500 truncate">
+                                +{item.extrasElegidos.map((e: any) => e.nombre).join(', ')}
+                              </p>
+                            )}
+                            <p className="font-black text-[#DA291C] dark:text-red-400 text-xs sm:text-sm mt-0.5 tabular-nums">
+                              ${(unitPriceAjustado * item.quantity).toLocaleString('es-AR')}
                             </p>
-                          )}
-                          <p className="font-black text-[#DA291C] dark:text-red-400 text-xs sm:text-sm mt-0.5 tabular-nums">
-                            ${(item.precioUnitarioTotal * item.quantity).toLocaleString('es-AR')}
-                          </p>
+                          </div>
+                          <div className="flex items-center bg-zinc-100 dark:bg-zinc-800 rounded-xl p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                decreaseQuantity(item.cartId);
+                                setForceUpdate(prev => prev + 1);
+                              }}
+                              className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center font-bold text-zinc-600 dark:text-zinc-300 hover:text-[#DA291C] transition-colors cursor-pointer"
+                            >
+                              –
+                            </button>
+                            <span className="px-2 font-black text-xs sm:text-sm text-zinc-900 dark:text-white min-w-6 text-center tabular-nums">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                addItem(item, item.extrasElegidos);
+                                setForceUpdate(prev => prev + 1);
+                              }}
+                              className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center font-bold text-zinc-600 dark:text-zinc-300 hover:text-emerald-600 transition-colors cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center bg-zinc-100 dark:bg-zinc-800 rounded-xl p-0.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              decreaseQuantity(item.cartId);
-                              setForceUpdate(prev => prev + 1);
-                            }}
-                            className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center font-bold text-zinc-600 dark:text-zinc-300 hover:text-[#DA291C] transition-colors cursor-pointer"
-                          >
-                            –
-                          </button>
-                          <span className="px-2 font-black text-xs sm:text-sm text-zinc-900 dark:text-white min-w-6 text-center tabular-nums">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              addItem(item, item.extrasElegidos);
-                              setForceUpdate(prev => prev + 1);
-                            }}
-                            className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center font-bold text-zinc-600 dark:text-zinc-300 hover:text-emerald-600 transition-colors cursor-pointer"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
 
